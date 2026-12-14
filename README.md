@@ -10,7 +10,7 @@
 | --- | --- |
 | Symbol | **BULLISH** at +25 or higher, **BEARISH** at −25 or lower, **NEUTRAL** between those thresholds. |
 | Bias | Requires a composite of at least +20 or at most −20 and at least half of valid securities classified in that direction. Otherwise neutral. |
-| Score | Index-weighted average of valid scores on a −100 to +100 scale. The score measures directional alignment, not a probability or expected return. |
+| Score | Index-weighted average of valid scores on a −100 to +100 scale. It measures alignment and has no probability or return interpretation. |
 | Breadth | Valid count over enabled count, then unweighted bullish and bearish counts. All other valid names are neutral. |
 | Session | Opening range (OR) status and the latest matching stock close in New York time. |
 
@@ -79,6 +79,9 @@ TradingView compiled and ran the release on a standard **one-minute MES** chart 
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | 13:30 | 10/10 | 0 | 2 | 8 | −42.53 | Bearish |
 | 13:35 | 10/10 | 1 | 2 | 7 | −34.97 | Bearish |
+| 13:40 | 10/10 | 2 | 2 | 6 | −28.47 | Bearish |
+
+All ten names reported on each update. The number of bearish names fell from eight to six while the weighted score moved toward zero. The 13:30 and 13:35 readings each reproduced after a script reload.
 
 At 13:35, the AAPL comparison used the same five-minute close. TradingView’s anchored VWAP matched at **336.05**, a direct 20-close average matched at **333.36**, and mean true range matched at **0.72**. The first six bars produced **340.46 / 337.52**, matching both the 10:00 range and the later locked values. Temporary verification fields were removed before release.
 
