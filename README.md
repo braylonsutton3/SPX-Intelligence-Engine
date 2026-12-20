@@ -1,54 +1,36 @@
-# SPX Intelligence Engine v2
+# SPX Intelligence Engine v3
 
-**A compact view of large-cap participation beside a Micro E-mini S&P 500 (MES) chart.** The indicator scores ten securities on confirmed regular-session bars, weights the scores by index exposure and checks how many stocks agree. The dashboard can show a strong weighted move with a neutral headline when too few names support the move.
+One directional reading for MES from ten large-cap securities. The upper-right table shows **Bias**, **Score** and **Breadth**. The basket measures participation among these ten securities only.
 
-[Open the Pine Script v6 source](SPX_Intelligence_Engine.pine) · [Installation](#installation) · [V2 verification](#v2-verification) · [MIT license](LICENSE)
-
-## Reading the dashboard
-
-| Field | Interpretation |
-| --- | --- |
-| Symbol | **BULLISH** at +25 or higher, **BEARISH** at −25 or lower, **NEUTRAL** between those thresholds. |
-| Bias | Requires a composite of at least +20 or at most −20 and at least half of valid issuer votes in that direction, with more votes for it than against it. Otherwise neutral. |
-| Score | Index-weighted average of valid scores on a −100 to +100 scale. It measures alignment and has no probability or return interpretation. |
-| Breadth | Valid count over enabled count, then unweighted bullish and bearish counts. All other valid names are neutral. |
-| Session | Opening range (OR) status and the latest matching stock close in New York time. |
-
-For example, two heavyweights at +90 and eight neutral names can clear the score threshold. With only two bullish securities, the headline stays **NEUTRAL**. An unavailable composite displays a status and a dash.
+[Copy the Pine v6 source](https://raw.githubusercontent.com/braylonsutton3/SPX-Intelligence-Engine/main/SPX_Intelligence_Engine.pine) · [View code](SPX_Intelligence_Engine.pine) · [MIT license](LICENSE)
 
 ## Installation
 
-1. On a standard one-minute MES chart, open **Pine Editor → Create new → Indicator**.
-2. Replace the template with [SPX_Intelligence_Engine.pine](SPX_Intelligence_Engine.pine). Save the script, select **Add to chart**, then save the layout.
-3. Keep **Calculation interval** at five minutes for the default setup. New installations default to **Summary only**. Turn it off to restore the ten stock rows. Each symbol and weight can be edited together under **Basket**. Set a weight to zero to disable a row.
+Open a standard one-minute or five-minute MES chart in TradingView. Create a new indicator in Pine Editor, replace the template with the complete source, save and add to chart. Remove older instances to avoid overlapping tables. The stock interval is fixed at five minutes. Disable **Summary only** to see individual securities.
 
-The table (middle right in summary mode, upper right in full mode) is the only overlay. TradingView’s **Data Window** exposes all ten scores, coverage, time and the first stock’s raw inputs. The script requires no external service or execution permissions.
+## Read the table
 
-## Architecture
+| Field | Meaning |
+| --- | --- |
+| Bias | Bullish requires a score ≥ +20 and bullish confirmation. Bearish requires ≤ −20 and bearish confirmation. Otherwise a valid basket is neutral. |
+| Score | Weighted mean of eligible security scores from −100 to +100. The magnitude describes alignment, not probability. |
+| Breadth | Valid / enabled securities, then counts scoring ≥ +25 and ≤ −25. Remaining valid securities are neutral. |
 
-```mermaid
-flowchart TD
-    A["Ten regular-session equity feeds"] --> B["Per-symbol session state"]
-    B --> C["VWAP, trend and opening range"]
-    C --> D["Bounded score and smoothing"]
-    D --> E["Confirmed close and coverage checks"]
-    E --> F["Weighted score"]
-    E --> G["Issuer confirmation"]
-    F --> H["Bias and dashboard"]
-    G --> H
-```
+For example, **10/10 · 2 up · 6 dn** includes two neutral names. The source close is available in the tooltip and Data Window. Missing data never counts as neutral.
 
-### Stock score
+## How one stock contributes
 
-Each stock runs the same calculation in its own TradingView context. All intervals are in New York time.
+All times are New York time. Each stock resets at 09:30. A missing opening bar, discontinuity, invalid price or missing positive volume invalidates its session until the next intact open.
 
-1. **Scale.** Use the mean true range of the last 20 regular-session bars, floored at one tick. At 09:30 use high minus low to exclude the overnight jump. Only the range scale can carry prior regular bars into the morning.
-2. **Distance.** Divide each signed price difference by the scale. For a normalized difference `x`, let `u = max(|x| − 0.10, 0)` and `f(x) = sign(x) × u / (1 + u)`. The dead band absorbs small differences and saturation limits outliers.
-3. **Location and slope.** Session VWAP resets at 09:30 and uses volume-weighted bar typical prices `(H + L + C) / 3`. Location combines transformed close-minus-VWAP (55%) and close-minus-SMA (45%). The SMA uses the last 20 closes or all closes since the cash open when fewer are available. Trend uses location alone for the first three bars, then combines location (80%) and the transformed three-bar change in this session average (20%). This reduces overnight gap influence and can also mute genuine opening momentum. Grouping the two price distances limits redundant trend exposure.
-4. **Opening range.** Accumulate highs and lows of bars starting in [09:30, 10:00). Through the 10:00 close the raw score is `100 × trend`. Subsequent bars use `100 × (0.8 × trend + 0.2 × f(distance beyond range / scale))`. The signed distance is zero inside, positive above and negative below the locked range.
-5. **Stability.** Start each session with the first valid raw score. Thereafter take 70% of the new value and 30% of the previous smoothed score. The weights are engineering choices without statistical optimization.
+1. Compute cumulative VWAP using five-minute typical price × volume. Average the latest 20 session closes for the SMA. Before 11:10 use all completed closes since the open. The first full 20-bar SMA appears at 11:10.
+2. Divide each distance and slope by mean true range over the same session window, floored at one tick. The opening bar uses high minus low. For each normalized value x, use u = max(|x| − 0.10, 0) and transform it to sign(x) × u / (1 + u).
+3. Combine transformed close-minus-VWAP and close-minus-SMA at 55% and 45%. From 09:50, use 80% of that blend plus 10% each for the signed three-bar changes in SMA and VWAP. The first three closes use distance alone.
+4. Lock the high and low of the first six bars at 10:00. Starting with the 10:05 close, use 80% trend and 20% transformed breakout distance. Inside the range the breakout term is zero. Outside it measures signed distance from the crossed boundary.
+5. Multiply by 100. Seed smoothing from the first session reading, then blend 70% current raw score with 30% previous smoothed score.
 
-### Basket and coverage
+The slope allocation preserves the prior total slope weight. These coefficients are design choices without predictive calibration.
+
+## Basket and coverage
 
 Defaults use the **Index Top Holdings** table from [State Street, SPY](https://www.ssga.com/us/en/individual/etfs/state-street-spdr-sp-500-etf-trust-spy?tab=overview), observed for **December 11, 2026**. The live source rolls forward. The snapshot below covers **36.02%** of the index.
 
@@ -64,34 +46,19 @@ The score and displayed counts keep both share classes. For bias only, NASDAQ:GO
 
 The composite divides the sum of valid weight × score by total valid weight. Neutral securities retain their continuous scores. Missing names leave both sums. Publishing a bias requires at least **eight valid securities** and **80% of enabled weight**. Duplicate enabled symbols or fewer than eight enabled rows trigger **CHECK INPUTS**. Coverage is relative to the configured basket.
 
-## Data integrity
+## Timing and availability
 
-- **Confirmed inputs.** Every field in the requested tuple is offset one source bar, including its close time. The script pairs that offset with [TradingView’s lookahead-on merge](https://www.tradingview.com/pine-script-docs/concepts/repainting/). It accepts an observation only when its timestamp equals the expected interval boundary. The first five-minute reading is available after 09:35 when the next source bar arrives.
-- **Interval alignment.** Supported calculation intervals are 1, 3, 5, 10 and 15 minutes. A standard minute chart must divide the calculation interval evenly and align with the cash open. Other charts display **CHECK TF**. Ten dynamic contexts each request nine values over 1,200 source bars, within [Pine request limits](https://www.tradingview.com/pine-script-docs/writing/limitations/).
-- **Session integrity.** Outside 09:30–16:00 ET on weekdays the dashboard reports **CLOSED**. A missing opening print, session gap, unavailable volume or incomplete bar invalidates that stock’s running session until the next intact open. Warming, stale, incomplete and low-coverage data are kept distinct from neutral votes.
-- **Feed limits.** The weekday window has no separate holiday calendar. On holidays and after early closes, stale timestamps fail eligibility as the chart advances. A delayed live host can trigger **CHART LAG**. A frozen chart cannot refresh without ticks. Matching timestamps do not certify real-time exchange entitlements. Data revisions can change prior values.
+Each regular-session request reads the previous stock bar with lookahead on and an offset on every returned field. Its timestamp must match the expected five-minute boundary. The first scheduled reading is 09:35 when the next source bar arrives. No partial stock candle contributes.
 
-## V2 verification
+- **CHECK TF** requires a standard one-minute or five-minute chart. **CHECK INPUTS** flags duplicates or fewer than eight enabled symbols.
+- **CLOSED** covers times outside 09:30–16:00 weekdays. **OPENING** waits for the first completed bar.
+- **CHART LAG**, **NO DATA** and **LOW DATA** indicate host delay, no matching observations or insufficient coverage. Holidays and early closes have no separate calendar. Delayed feeds, missing ticks and revisions can affect readings.
 
-Arithmetic checks outside TradingView covered 78 expanding and rolling averages, an invalid session and seven bias cases including ties, missing coverage, threshold boundaries and Alphabet consolidation. V2 still needs Pine compilation, chart replay and phone layout checks.
+## Verification
 
-For a predictive comparison, log both versions at the same confirmed five-minute closes. Compare signs against the following 15-minute MES return on held-out sessions. Report directional coverage and hit rates on both common signals and each version’s own signals. Keep flat returns separate. No improvement in forecast accuracy has been established.
+External arithmetic checks covered the slope warm-up, both slope directions, cancellation and upside/downside opening-range contributions. Static checks covered table placement, row count, removal of the timing row and the confirmed score offset. V3 still requires TradingView compilation and visual replay.
 
-## [V1 validation](https://github.com/braylonsutton3/SPX-Intelligence-Engine/tree/ed2b7300ca813b82be54a0183aff1d1dca076a81)
-
-TradingView compiled and ran the release on a standard **one-minute MES** chart with **five-minute** stock inputs on **December 14, 2026**. During the open session, the Data Window showed the following confirmed observations. Reweighting the displayed constituent scores independently reproduced the displayed composites to two decimals.
-
-| Close (ET) | Valid | Bullish | Neutral | Bearish | Composite | Bias |
-| --- | ---: | ---: | ---: | ---: | ---: | --- |
-| 13:30 | 10/10 | 0 | 2 | 8 | −42.53 | Bearish |
-| 13:35 | 10/10 | 1 | 2 | 7 | −34.97 | Bearish |
-| 13:40 | 10/10 | 2 | 2 | 6 | −28.47 | Bearish |
-
-All ten names reported on each update. The number of bearish names fell from eight to six while the weighted score moved toward zero. The 13:30 and 13:35 readings each reproduced after a script reload.
-
-At 13:35, the AAPL comparison used the same five-minute close. TradingView’s anchored VWAP matched at **336.05**, a direct 20-close average matched at **333.36**, and mean true range matched at **0.72**. The first six bars produced **340.46 / 337.52**, matching both the 10:00 range and the later locked values. Temporary verification fields were removed before release.
-
-Historical session checks returned zero eligible names at 18:00, 09:29 and 09:30, then ten at 09:35. Separate arithmetic checks covered concentration, neutral inputs, weight loss, renormalization and outlier bounds. Only the default chart and calculation pair received live verification. No trading-performance backtest was performed.
+Replay a full session on both chart intervals. Check the 09:35 reset, 09:50 slopes, 10:00 range lock, 10:05 first breakout contribution and 11:10 full SMA. Compare the Data Window at matching timestamps after reloading. Verify gaps, disabled symbols and insufficient coverage separately. Compare V3 with [V2](https://github.com/braylonsutton3/SPX-Intelligence-Engine/tree/7bc44a6f38cbb3277fe2514e2848d638a196fe69) on held-out sessions before claiming any forecast improvement.
 
 ## Scope and license
 
